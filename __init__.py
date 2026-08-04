@@ -117,7 +117,6 @@ if module == "triggerItemColumnValue":
         value_data = mod_monday_session[session].get_item_column_value(item_id, column_id)
         column = value_data.get("column", {})
         fingerprint_data = {
-            "updated_at": column.get("updated_at"),
             "text": column.get("text"),
             "value": column.get("value"),
         }

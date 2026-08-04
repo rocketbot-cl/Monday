@@ -201,7 +201,6 @@ class MondayClient:
               text
               value
               type
-              updated_at
             }
           }
         }
@@ -330,7 +329,7 @@ class MondayClient:
     def add_column_to_board(self, board_id, title, column_type="text", defaults=None):
         query = """
         mutation ($board_id: ID!, $title: String!, $column_type: ColumnType!, $defaults: JSON) {
-          add_column_to_board(board_id: $board_id, title: $title, column_type: $column_type, defaults: $defaults) {
+          create_column(board_id: $board_id, title: $title, column_type: $column_type, defaults: $defaults) {
             id
             title
             type
@@ -354,7 +353,7 @@ class MondayClient:
                 "defaults": parsed_defaults,
             },
         )
-        return data.get("add_column_to_board")
+        return data.get("create_column")
 
     def get_board_updated_at(self, board_id):
         query = """
