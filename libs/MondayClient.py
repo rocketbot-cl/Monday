@@ -1,3 +1,4 @@
+import ast
 import json
 import os
 
@@ -161,6 +162,110 @@ class MondayClient:
         data = self.graphql(query, variables)
         return data.get("create_board")
 
+    def _parse_json_like(self, value):
+        if value is None:
+            return None
+
+        if isinstance(value, (dict, list)):
+            return value
+
+        if isinstance(value, str):
+            raw = value.strip()
+            if raw == "":
+                return None
+
+            try:
+                return json.loads(raw)
+            except Exception:
+                pass
+
+            try:
+                parsed = ast.literal_eval(raw)
+                if isinstance(parsed, (dict, list)):
+                    return parsed
+            except Exception:
+                pass
+
+            return raw
+
+        return value
+
+    def _get_board_columns_metadata(self, board_id):
+        query = """
+        query ($board_id: ID!) {
+          boards(ids: [$board_id]) {
+            id
+            columns {
+              id
+              title
+              type
+            }
+          }
+        }
+        """
+        data = self.graphql(query, {"board_id": str(board_id)})
+        boards = data.get("boards", [])
+        if not boards:
+            return []
+        return boards[0].get("columns", [])
+
+    def _normalize_create_item_value(self, column_type, raw_value):
+        parsed_value = self._parse_json_like(raw_value)
+        if isinstance(parsed_value, (dict, list)):
+            return parsed_value
+
+        if not isinstance(parsed_value, str):
+            return parsed_value
+
+        value = parsed_value.strip()
+        if value == "":
+            return parsed_value
+
+        col_type = str(column_type or "").lower()
+        if col_type == "status":
+            return {"label": value}
+
+        if col_type == "date":
+            return {"date": value}
+
+        return parsed_value
+
+    def _normalize_create_item_column_values(self, board_id, column_values):
+        parsed = self._parse_json_like(column_values)
+        if parsed is None:
+            return None
+
+        if not isinstance(parsed, dict):
+            return parsed
+
+        columns = self._get_board_columns_metadata(board_id)
+        id_map = {}
+        title_map = {}
+        for col in columns:
+            col_id = str(col.get("id") or "").strip()
+            col_title = str(col.get("title") or "").strip().lower()
+            if col_id:
+                id_map[col_id] = col
+            if col_title:
+                title_map[col_title] = col
+
+        normalized = {}
+        for key, value in parsed.items():
+            input_key = str(key).strip()
+            col_meta = id_map.get(input_key)
+            if col_meta is None:
+                col_meta = title_map.get(input_key.lower())
+
+            final_key = input_key
+            col_type = ""
+            if col_meta:
+                final_key = str(col_meta.get("id") or input_key)
+                col_type = str(col_meta.get("type") or "")
+
+            normalized[final_key] = self._normalize_create_item_value(col_type, value)
+
+        return normalized
+
     def create_item(self, board_id, item_name, group_id=None, column_values=None):
         query = """
         mutation ($board_id: ID!, $item_name: String!, $group_id: String, $column_values: JSON) {
@@ -172,11 +277,18 @@ class MondayClient:
         """
 
         parsed_column_values = None
-        if column_values:
-          if isinstance(column_values, (dict, list)):
-            parsed_column_values = json.dumps(column_values)
-          else:
-            parsed_column_values = str(column_values)
+        normalized_column_values = self._normalize_create_item_column_values(
+            board_id=board_id,
+            column_values=column_values,
+        )
+        if normalized_column_values is not None:
+            if isinstance(normalized_column_values, (dict, list)):
+                parsed_column_values = json.dumps(
+                    normalized_column_values,
+                    ensure_ascii=False,
+                )
+            else:
+                parsed_column_values = str(normalized_column_values)
 
         data = self.graphql(
           query,

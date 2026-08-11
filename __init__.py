@@ -116,9 +116,16 @@ if module == "triggerItemColumnValue":
     try:
         value_data = mod_monday_session[session].get_item_column_value(item_id, column_id)
         column = value_data.get("column", {})
+        value_for_fingerprint = column.get("value")
+        if isinstance(value_for_fingerprint, str) and value_for_fingerprint.strip() != "":
+            try:
+                value_for_fingerprint = json.loads(value_for_fingerprint)
+            except Exception:
+                pass
+
         fingerprint_data = {
             "text": column.get("text"),
-            "value": column.get("value"),
+            "value": value_for_fingerprint,
         }
         encoded = json.dumps(fingerprint_data, sort_keys=True, ensure_ascii=False)
         fingerprint = hashlib.sha1(encoded.encode("utf-8")).hexdigest()
